@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIPRESENSI - Balai Bahasa Provinsi Lampung</title>
+    <!-- Tailwind CSS untuk Styling Responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Library Scanner QR Code -->
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <!-- Icon Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f5fb;
+        }
+        /* Animasi tombol panik */
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
+            50% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+        }
+        .panic-btn {
+            animation: pulse-red 2s infinite;
+        }
+        .bg-balai-blue {
+            background: linear-gradient(135deg, #003876 0%, #005bb5 100%);
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Notifikasi Toast Custom (Pengganti alert) -->
+    <div id="toast" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 transform transition-all duration-300 -translate-y-24 opacity-0 pointer-events-none">
+        <div id="toast-body" class="p-4 rounded-xl shadow-xl text-white flex items-center gap-3 font-medium">
+            <span id="toast-icon"></span>
+            <span id="toast-msg" class="text-sm">Pesan notifikasi</span>
+        </div>
+    </div>
+
+    <!-- Modal Pengaturan Koneksi Database (Khusus Admin/Setup GitHub) -->
+    <div id="modal-setup" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-[#003876] mb-2">Koneksi Database Google Sheets</h3>
+            <p class="text-xs text-slate-500 mb-4">Masukkan URL Web App Google Apps Script Anda agar data tersimpan langsung ke Spreadsheet. Kosongkan untuk mencoba dalam <b>Mode Demo Lokal</b>.</p>
+            <input type="url" id="input-gas-url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full p-3 border border-slate-300 rounded-xl text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <div class="flex justify-end gap-2">
+                <button onclick="tutupModalSetup()" class="px-4 py-2 rounded-xl text-sm bg-slate-100 hover:bg-slate-200 font-medium">Batal</button>
+                <button onclick="simpanUrlDatabase()" class="px-4 py-2 rounded-xl text-sm bg-[#003876] text-white hover:bg-blue-800 font-medium">Simpan URL</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HALAMAN LOGIN -->
+    <div id="view-login" class="flex-1 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl overflow-hidden max-w-md w-full border border-blue-100">
+            <div class="bg-balai-blue p-8 text-center text-white relative">
+                <button onclick="bukaModalSetup()" title="Pengaturan API Spreadsheet" class="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 transition">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+                <!-- Logo SVG Khas Pendidikan / Balai Bahasa -->
+                <div class="w-20 h-20 bg-white rounded-2xl mx-auto mb-4 flex items-center justify-center shadow-lg">
+                    <svg class="w-12 h-12 text-[#003876]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
+                        <path d="M8 7h8"></path>
+                        <path d="M8 11h6"></path>
+                    </svg>
+                </div>
+                <h1 class="text-xl font-extrabold tracking-tight">SIPRESENSI</h1>
+                <p class="text-blue-100 text-xs mt-1 font-medium">Balai Bahasa Provinsi Lampung</p>
+            </div>
+
+            <form id="form-login" onsubmit="prosesLogin(event)" class="p-6 sm:p-8 space-y-5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">ID Pegawai / NIP</label>
+                    <input type="text" id="login-id" required placeholder="Contoh: BBL001 atau admin" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#003876] text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Kata Sandi</label>
+                    <input type="password" id="login-pass" required placeholder="Masukkan kata sandi" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#003876] text-sm">
+                </div>
+                <button type="submit" class="w-full bg-[#003876] hover:bg-blue-800 text-white font-bold py-3.5 rounded-xl shadow-lg transition transform active:scale-95 text-sm">
+                    MASUK APLIKASI
+                </button>
+                <div class="text-center text-xs text-slate-500 pt-2 border-t border-slate-100">
+                    <p>Akun Demo Pegawai: <b>BBL001</b> / Sandi: <b>123456</b></p>
+                    <p>Akun Demo Admin: <b>admin</b> / Sandi: <b>admin123</b></p>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- HALAMAN UTAMA PEGAWAI -->
+    <div id="view-pegawai" class="hidden flex-1 flex-col max-w-2xl mx-auto w-full pb-20">
+        <!-- Header Profil -->
+        <header class="bg-balai-blue text-white p-5 rounded-b-3xl shadow-lg">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <img id="pg-foto" src="https://placehold.co/100x100/e2e8f0/003876?text=BBL" onerror="this.src='https://placehold.co/100x100/e2e8f0/003876?text=BBL'" alt="Foto Profil" class="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow">
+                    <div>
+                        <h2 id="pg-nama" class="font-bold text-base leading-tight">Nama Pegawai</h2>
+                        <p id="pg-jabatan" class="text-blue-200 text-xs">Jabatan Pegawai</p>
+                        <span id="pg-id-badge" class="inline-block mt-1 px-2 py-0.5 bg-white/20 rounded-md text-[10px] font-semibold">ID: BBL001</span>
+                    </div>
+                </div>
+                <button onclick="logout()" class="p-2.5 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold flex items-center gap-1">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Jam & Status Jaringan -->
+            <div class="bg-white/10 backdrop-blur-sm rounded-2xl p-3 flex items-center justify-between">
+                <div>
+                    <div id="live-clock" class="text-xl font-extrabold tracking-wide">00:00:00</div>
+                    <div id="live-date" class="text-[11px] text-blue-100">Memuat tanggal...</div>
+                </div>
+                <div class="text-right">
+                    <span id="badge-gps" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-400 text-slate-900">
+                        <i data-lucide="map-pin" class="w-3 h-3"></i> Cek Lokasi...
+                    </span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Konten Utama Pegawai -->
+        <main class="p-4 space-y-4">
+            <!-- Kartu Status Lokasi, IP Publik & SSID/BSSID -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-blue-100 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500 font-medium">Jarak ke Kantor BBL:</span>
+                    <span id="info-jarak" class="font-bold text-[#003876]">Menghitung...</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500 font-medium">IP Publik Jaringan:</span>
+                    <span id="info-ip" class="font-mono font-bold text-slate-700">Mendeteksi IP...</span>
+                </div>
+                <div class="flex items-center justify-between text-xs">
+                    <span class="text-slate-500 font-medium">Status WiFi / SSID:</span>
+                    <span id="info-wifi" class="font-bold text-slate-700">Memeriksa jaringan...</span>
+                </div>
+                <div id="row-bssid" class="hidden flex items-center justify-between text-xs">
+                    <span class="text-slate-500 font-medium">BSSID Router (APK):</span>
+                    <span id="info-bssid" class="font-mono font-bold text-slate-700">-</span>
+                </div>
+                <p id="catatan-jaringan" class="text-[10px] text-slate-400 italic pt-1 border-t border-slate-100">
+                    *Web App memvalidasi WiFi kantor via IP Publik resmi & radius GPS. Jika dibuka via APK Android, sistem otomatis membaca SSID & BSSID router.
+                </p>
+                <button onclick="cekLokasiDanJaringan()" class="w-full py-2 bg-blue-50 hover:bg-blue-100 text-[#003876] rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Perbarui GPS & Cek WiFi Kantor
+                </button>
+            </div>
+
+            <!-- Menu Tombol Presensi -->
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="kirimPresensi('MASUK')" class="bg-[#003876] hover:bg-blue-800 text-white p-4 rounded-2xl shadow-md flex flex-col items-center gap-2 transition active:scale-95">
+                    <div class="p-3 bg-white/15 rounded-xl"><i data-lucide="log-in" class="w-6 h-6"></i></div>
+                    <span class="font-bold text-sm">Presensi Masuk</span>
+                </button>
+                <button onclick="kirimPresensi('PULANG')" class="bg-sky-600 hover:bg-sky-700 text-white p-4 rounded-2xl shadow-md flex flex-col items-center gap-2 transition active:scale-95">
+                    <div class="p-3 bg-white/15 rounded-xl"><i data-lucide="log-out" class="w-6 h-6"></i></div>
+                    <span class="font-bold text-sm">Presensi Pulang</span>
+                </button>
+            </div>
+
+            <!-- Tombol Scan QR Code & Pengajuan Izin -->
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="bukaScannerQR()" class="bg-white border-2 border-[#003876] text-[#003876] hover:bg-blue-50 p-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition">
+                    <i data-lucide="qr-code" class="w-5 h-5"></i> Scan QR Kantor
+                </button>
+                <button onclick="bukaFormIzin()" class="bg-white border-2 border-amber-500 text-amber-600 hover:bg-amber-50 p-3.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 transition">
+                    <i data-lucide="file-text" class="w-5 h-5"></i> Izin / Cuti
+                </button>
+            </div>
+
+            <!-- Area Scanner QR (Tersembunyi secara default) -->
+            <div id="box-scanner" class="hidden bg-white p-4 rounded-2xl shadow-md border border-blue-200">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-sm text-[#003876]">Arahkan Kamera ke QR Code</h3>
+                    <button onclick="tutupScannerQR()" class="text-red-600 text-xs font-bold">Tutup</button>
+                </div>
+                <div id="qr-reader" class="w-full rounded-xl overflow-hidden"></div>
+            </div>
+
+            <!-- Form Pengajuan Izin / Cuti -->
+            <div id="box-izin" class="hidden bg-white p-4 rounded-2xl shadow-md border border-amber-200">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="font-bold text-sm text-amber-700">Form Pengajuan Izin / Cuti</h3>
+                    <button onclick="tutupFormIzin()" class="text-slate-500 text-xs font-bold">Batal</button>
+                </div>
+                <form onsubmit="kirimIzin(event)" class="space-y-3">
+                    <select id="izin-jenis" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs">
+                        <option value="Izin Sakit">Izin Sakit</option>
+                        <option value="Izin Keperluan Penting">Izin Keperluan Penting</option>
+                        <option value="Cuti Tahunan">Cuti Tahunan</option>
+                        <option value="Dinas Luar">Dinas Luar</option>
+                    </select>
+                    <input type="date" id="izin-tanggal" required class="w-full p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <textarea id="izin-keterangan" rows="2" required placeholder="Alasan / keterangan singkat..." class="w-full p-2.5 border border-slate-300 rounded-xl text-xs"></textarea>
+                    <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl text-xs">Kirim Pengajuan</button>
+                </form>
+            </div>
+
+            <!-- TOMBOL PANIK (KEAMANAN PEGAWAI) -->
+            <div class="pt-4">
+                <button onclick="aktifkanTombolPanik()" class="panic-btn w-full bg-red-600 hover:bg-red-700 text-white p-4 rounded-2xl shadow-lg flex items-center justify-center gap-3 font-extrabold tracking-wide transition active:scale-95">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                    TOMBOL PANIK / DARURAT
+                </button>
+                <p class="text-[11px] text-center text-slate-500 mt-2">Menekan tombol ini akan langsung mengirimkan koordinat GPS darurat Anda ke Admin & Keamanan.</p>
+            </div>
+
+            <!-- Riwayat Presensi Pegawai -->
+            <div class="bg-white rounded-2xl shadow-sm border border-blue-100 p-4">
+                <h3 class="font-bold text-sm text-[#003876] mb-3">Riwayat Kehadiran Anda</h3>
+                <div id="list-riwayat-pg" class="space-y-2 text-xs">
+                    <p class="text-slate-400 text-center py-4">Belum ada riwayat presensi.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- HALAMAN ADMIN -->
+    <div id="view-admin" class="hidden flex-1 flex-col max-w-5xl mx-auto w-full pb-12">
+        <header class="bg-balai-blue text-white p-5 rounded-b-3xl shadow-lg flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h1 class="text-lg font-extrabold">Panel Admin — SIPRESENSI</h1>
+                <p class="text-blue-200 text-xs">Balai Bahasa Provinsi Lampung</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="bukaModalSetup()" class="px-3 py-2 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-semibold flex items-center gap-1">
+                    <i data-lucide="database" class="w-4 h-4"></i> API Sheets
+                </button>
+                <button onclick="logout()" class="px-3 py-2 bg-red-500 hover:bg-red-600 rounded-xl text-xs font-semibold flex items-center gap-1">
+                    <i data-lucide="log-out" class="w-4 h-4"></i> Keluar
+                </button>
+            </div>
+        </header>
+
+        <main class="p-4 space-y-5">
+            <!-- Ringkasan Kartu -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-blue-100">
+                    <p class="text-[11px] text-slate-500 font-semibold">Total Pegawai</p>
+                    <p id="stat-pegawai" class="text-2xl font-extrabold text-[#003876]">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-blue-100">
+                    <p class="text-[11px] text-slate-500 font-semibold">Log Presensi</p>
+                    <p id="stat-hadir" class="text-2xl font-extrabold text-emerald-600">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-blue-100">
+                    <p class="text-[11px] text-slate-500 font-semibold">Izin / Cuti</p>
+                    <p id="stat-izin" class="text-2xl font-extrabold text-amber-500">0</p>
+                </div>
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-red-200">
+                    <p class="text-[11px] text-red-500 font-semibold">Sinyal Panik</p>
+                    <p id="stat-panik" class="text-2xl font-extrabold text-red-600">0</p>
+                </div>
+            </div>
+
+            <!-- Pengaturan Lokasi GPS, IP Publik & WiFi Kantor (SSID/BSSID) -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-blue-100">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 class="font-bold text-sm text-[#003876] flex items-center gap-2">
+                        <i data-lucide="wifi" class="w-4 h-4"></i> Pengaturan GPS, IP Publik & WiFi Kantor
+                    </h2>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-blue-50 text-[#003876] font-semibold">Web (IP Publik) & APK (SSID/BSSID)</span>
+                </div>
+                <form onsubmit="simpanPengaturanAdmin(event)" class="space-y-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Latitude Kantor</label>
+                            <input type="text" id="cfg-lat" required class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Longitude Kantor</label>
+                            <input type="text" id="cfg-lng" required class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Radius GPS Maks (Meter)</label>
+                            <input type="number" id="cfg-radius" required min="10" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">IP Publik WiFi Kantor (Pisahkan koma jika lebih dari 1)</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="cfg-ips" required placeholder="36.92.12.154" class="flex-1 p-2.5 border border-slate-300 rounded-xl text-xs font-mono">
+                                <button type="button" onclick="deteksiIPAdmin()" title="Deteksi IP Publik Anda saat ini" class="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-[#003876] rounded-xl text-[11px] font-bold whitespace-nowrap">
+                                    Cek IP Saya
+                                </button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Mode Validasi Presensi</label>
+                            <select id="cfg-mode" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white">
+                                <option value="OR">Fleksibel (GPS Dalam Radius ATAU WiFi/IP Kantor Valid)</option>
+                                <option value="AND">Ketat (Wajib GPS Dalam Radius DAN WiFi/IP Kantor Valid)</option>
+                                <option value="LOG_ONLY">Catat Semua (Izinkan presensi, beri label status)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama SSID WiFi (Khusus APK)</label>
+                            <input type="text" id="cfg-ssid" placeholder="Contoh: WiFi-BBL-Lampung" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">BSSID / MAC Router (Anti-Spoof APK)</label>
+                            <input type="text" id="cfg-bssid" placeholder="Contoh: aa:bb:cc:dd:ee:ff" class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Teks Validasi QR Code Kantor</label>
+                            <input type="text" id="cfg-qr" required class="w-full p-2.5 border border-slate-300 rounded-xl text-xs font-mono">
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button type="button" onclick="ambilLokasiAdmin()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Gunakan Titik GPS Saya
+                        </button>
+                        <button type="submit" class="px-5 py-2.5 bg-[#003876] hover:bg-blue-800 text-white font-bold rounded-xl text-xs shadow">
+                            Simpan Pengaturan Kantor
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Form Tambah Pegawai Baru -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-blue-100">
+                <h2 class="font-bold text-sm text-[#003876] mb-3 flex items-center gap-2">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i> Input Pegawai Baru
+                </h2>
+                <form onsubmit="tambahPegawai(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <input type="text" id="new-id" required placeholder="ID Pegawai (mis: BBL002)" class="p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <input type="text" id="new-nama" required placeholder="Nama Lengkap & Gelar" class="p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <input type="text" id="new-jabatan" required placeholder="Jabatan" class="p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <input type="text" id="new-pass" required placeholder="Kata Sandi Awal" class="p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <input type="url" id="new-foto" placeholder="URL Foto Profil (opsional)" class="p-2.5 border border-slate-300 rounded-xl text-xs">
+                    <button type="submit" class="bg-[#003876] hover:bg-blue-800 text-white font-bold py-2.5 rounded-xl text-xs">Simpan Pegawai</button>
+                </form>
+            </div>
+
+            <!-- Tabel Monitor Kehadiran & Panik -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-blue-100 overflow-x-auto">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="font-bold text-sm text-[#003876]">Monitor Kehadiran, Izin & Tombol Panik</h2>
+                    <button onclick="muatDataAdmin()" class="text-xs font-semibold text-blue-600 hover:underline flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Segarkan
+                    </button>
+                </div>
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-blue-50 text-[#003876] border-b border-blue-100">
+                            <th class="p-2.5">Waktu</th>
+                            <th class="p-2.5">ID / Nama</th>
+                            <th class="p-2.5">Jenis / Status</th>
+                            <th class="p-2.5">Lokasi / Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-monitor" class="divide-y divide-slate-100">
+                        <tr><td colspan="4" class="text-center py-4 text-slate-400">Belum ada data terekam.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Daftar Pegawai -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-blue-100 overflow-x-auto">
+                <h2 class="font-bold text-sm text-[#003876] mb-3">Daftar Pegawai Terdaftar</h2>
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="bg-blue-50 text-[#003876] border-b border-blue-100">
+                            <th class="p-2.5">ID</th>
+                            <th class="p-2.5">Nama</th>
+                            <th class="p-2.5">Jabatan</th>
+                            <th class="p-2.5">Kata Sandi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tabel-pegawai" class="divide-y divide-slate-100"></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI DEFAULT BALAI BAHASA PROV. LAMPUNG
+        // (Dapat diubah langsung melalui Panel Admin)
+        // ==========================================
+        const DEFAULT_CONFIG = {
+            lat: -5.3782,
+            lng: 105.2512,
+            radius: 150,
+            allowedIPs: "36.92.12.154", // IP Publik WiFi Kantor BBL
+            targetSSID: "WiFi-BBL-Lampung",
+            targetBSSID: "", // Opsional: MAC Address Router (khusus APK Android)
+            qrCode: "BALAI-BAHASA-LAMPUNG-OK",
+            validasiMode: "OR" // OR | AND | LOG_ONLY
+        };
+
+        let appConfig = Object.assign({}, DEFAULT_CONFIG, JSON.parse(localStorage.getItem('bbl_config') || '{}'));
+
+        // URL Web App Google Apps Script (disimpan di localStorage agar fleksibel saat di-host di GitHub)
+        let GAS_URL = localStorage.getItem('bbl_gas_url') || "";
+
+        // Data Lokal Fallback (untuk pengujian / mode offline sebelum konek ke Google Sheets)
+        let dbPegawai = JSON.parse(localStorage.getItem('bbl_pegawai')) || [
+            { id: "BBL001", nama: "Dr. Budi Santoso, M.Hum.", jabatan: "Widya Bahasa Ahli Madya", pass: "123456", foto: "https://placehold.co/150x150/003876/ffffff?text=BS" },
+            { id: "admin", nama: "Administrator BBL", jabatan: "Admin Kepegawaian", pass: "admin123", foto: "https://placehold.co/150x150/003876/ffffff?text=ADM" }
+        ];
+        let dbPresensi = JSON.parse(localStorage.getItem('bbl_presensi')) || [];
+
+        let currentUser = null;
+        let currentLat = null;
+        let currentLng = null;
+        let currentJarak = 99999;
+        let currentIP = "";
+        let isWifiValid = false;
+        let currentWifiDetail = "Belum terdeteksi";
+        let html5QrcodeScanner = null;
+
+        // Inisialisasi Icon & Jam
+        window.onload = function() {
+            lucide.createIcons();
+            updateJam();
+            setInterval(updateJam, 1000);
+            document.getElementById('input-gas-url').value = GAS_URL;
+            sinkronConfigDariSheets();
+        };
+
+        // Ambil pengaturan terbaru dari Google Sheets (jika API terpasang)
+        async function sinkronConfigDariSheets() {
+            if (!GAS_URL) return;
+            try {
+                const res = await fetch(`${GAS_URL}?action=getConfig`);
+                const remoteCfg = await res.json();
+                if (remoteCfg && remoteCfg.allowedIPs) {
+                    appConfig = Object.assign({}, DEFAULT_CONFIG, remoteCfg);
+                    localStorage.setItem('bbl_config', JSON.stringify(appConfig));
+                }
+            } catch (err) {
+                console.warn("Gagal sinkronisasi konfigurasi dari Sheets:", err);
+            }
+        }
+
+        function updateJam() {
+            const now = new Date();
+            document.getElementById('live-clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+            document.getElementById('live-date').textContent = now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        }
+
+        // Notifikasi Toast (pengganti alert)
+        function showToast(msg, type = 'info') {
+            const toast = document.getElementById('toast');
+            const body = document.getElementById('toast-body');
+            const text = document.getElementById('toast-msg');
+            text.textContent = msg;
+
+            body.className = 'p-4 rounded-xl shadow-xl text-white flex items-center gap-3 font-medium ';
+            if (type === 'success') body.className += 'bg-emerald-600';
+            else if (type === 'error') body.className += 'bg-red-600';
+            else if (type === 'warning') body.className += 'bg-amber-500';
+            else body.className += 'bg-[#003876]';
+
+            toast.classList.remove('-translate-y-24', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('-translate-y-24', 'opacity-0');
+            }, 3500);
+        }
+
+        // Pengaturan URL Database
+        function bukaModalSetup() {
+            document.getElementById('modal-setup').classList.remove('hidden');
+            document.getElementById('modal-setup').classList.add('flex');
+        }
+        function tutupModalSetup() {
+            document.getElementById('modal-setup').classList.add('hidden');
+            document.getElementById('modal-setup').classList.remove('flex');
+        }
+        function simpanUrlDatabase() {
+            GAS_URL = document.getElementById('input-gas-url').value.trim();
+            localStorage.setItem('bbl_gas_url', GAS_URL);
+            tutupModalSetup();
+            showToast(GAS_URL ? 'URL Google Sheets disimpan!' : 'Beralih ke Mode Demo Lokal', 'success');
+        }
+
+        // Proses Login
+        async function prosesLogin(e) {
+            e.preventDefault();
+            const id = document.getElementById('login-id').value.trim();
+            const pass = document.getElementById('login-pass').value.trim();
+
+            // Jika terhubung ke Google Sheets, coba sinkronisasi data pegawai
+            if (GAS_URL) {
+                try {
+                    const res = await fetch(`${GAS_URL}?action=getPegawai`);
+                    const data = await res.json();
+                    if (Array.isArray(data) && data.length > 0) dbPegawai = data;
+                } catch (err) {
+                    showToast('Gagal memuat dari Sheets, menggunakan cache lokal.', 'warning');
+                }
+            }
+
+            const user = dbPegawai.find(p => p.id.toLowerCase() === id.toLowerCase() && p.pass === pass);
+            if (!user) {
+                showToast('ID Pegawai atau Kata Sandi salah!', 'error');
+                return;
+            }
+
+            currentUser = user;
+            document.getElementById('view-login').classList.add('hidden');
+
+            if (user.id.toLowerCase() === 'admin') {
+                document.getElementById('view-admin').classList.remove('hidden');
+                document.getElementById('view-admin').classList.add('flex');
+                muatDataAdmin();
+            } else {
+                document.getElementById('view-pegawai').classList.remove('hidden');
+                document.getElementById('view-pegawai').classList.add('flex');
+                document.getElementById('pg-nama').textContent = user.nama;
+                document.getElementById('pg-jabatan').textContent = user.jabatan;
+                document.getElementById('pg-id-badge').textContent = `ID: ${user.id}`;
+                document.getElementById('pg-foto').src = user.foto || `https://placehold.co/150x150/003876/ffffff?text=${user.id}`;
+                cekLokasiDanJaringan();
+                muatRiwayatPegawai();
+            }
+            showToast(`Selamat datang, ${user.nama}`, 'success');
+        }
+
+        function logout() {
+            currentUser = null;
+            tutupScannerQR();
+            document.getElementById('view-pegawai').classList.add('hidden');
+            document.getElementById('view-pegawai').classList.remove('flex');
+            document.getElementById('view-admin').classList.add('hidden');
+            document.getElementById('view-admin').classList.remove('flex');
+            document.getElementById('view-login').classList.remove('hidden');
+            document.getElementById('form-login').reset();
+        }
+
+        // Hitung Jarak GPS (Rumus Haversine)
+        function hitungJarak(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const φ1 = lat1 * Math.PI/180;
+            const φ2 = lat2 * Math.PI/180;
+            const Δφ = (lat2-lat1) * Math.PI/180;
+            const Δλ = (lon2-lon1) * Math.PI/180;
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return Math.round(R * c);
+        }
+
+        // Jalankan pengecekan GPS dan IP Publik / WiFi Kantor secara bersamaan
+        function cekLokasiDanJaringan() {
+            cekLokasiGPS();
+            cekJaringanWiFi();
+        }
+
+        // Deteksi IP Publik (Ringan) + Dukungan Bridge APK (SSID & BSSID)
+        async function cekJaringanWiFi() {
+            const infoIp = document.getElementById('info-ip');
+            const infoWifi = document.getElementById('info-wifi');
+            const rowBssid = document.getElementById('row-bssid');
+            const infoBssid = document.getElementById('info-bssid');
+
+            isWifiValid = false;
+            infoIp.textContent = "Mendeteksi...";
+            infoWifi.textContent = "Memeriksa...";
+            infoWifi.className = "font-bold text-slate-600";
+
+            if (!navigator.onLine) {
+                infoIp.textContent = "Offline";
+                infoWifi.textContent = "Tidak ada koneksi internet";
+                infoWifi.className = "font-bold text-red-600";
+                perbaruiBadgeStatus();
+                return;
+            }
+
+            // 1. Cek apakah berjalan di dalam APK Android dengan Native Bridge (SSID & BSSID)
+            let nativeWifi = null;
+            if (window.AndroidWifiBridge && typeof window.AndroidWifiBridge.getWifiInfo === 'function') {
+                try {
+                    nativeWifi = JSON.parse(window.AndroidWifiBridge.getWifiInfo());
+                } catch (e) {}
+            }
+
+            // 2. Cek IP Publik melalui api.ipify.org (fallback ke api64.ipify.org)
+            try {
+                let res = await fetch('https://api.ipify.org?format=json');
+                if (!res.ok) res = await fetch('https://api64.ipify.org?format=json');
+                const data = await res.json();
+                currentIP = (data.ip || "").trim();
+                infoIp.textContent = currentIP || "Tidak terbaca";
+            } catch (err) {
+                currentIP = "";
+                infoIp.textContent = "Gagal cek IP";
+            }
+
+            const daftarIP = (appConfig.allowedIPs || "").split(',').map(s => s.trim()).filter(Boolean);
+            const ipCocok = currentIP && daftarIP.includes(currentIP);
+
+            if (nativeWifi && nativeWifi.ssid) {
+                // Validasi mode APK (SSID & BSSID)
+                rowBssid.classList.remove('hidden');
+                const cleanSSID = String(nativeWifi.ssid).replace(/"/g, '').trim();
+                const cleanBSSID = String(nativeWifi.bssid || '').toLowerCase().trim();
+                infoBssid.textContent = cleanBSSID || "-";
+
+                const ssidCocok = !appConfig.targetSSID || cleanSSID.toLowerCase() === appConfig.targetSSID.toLowerCase().trim();
+                const bssidCocok = !appConfig.targetBSSID || cleanBSSID === appConfig.targetBSSID.toLowerCase().trim();
+
+                if ((ssidCocok && bssidCocok) || ipCocok) {
+                    isWifiValid = true;
+                    currentWifiDetail = `APK WiFi: ${cleanSSID} (${currentIP || 'IP OK'})`;
+                    infoWifi.textContent = `Valid — ${cleanSSID}`;
+                    infoWifi.className = "font-bold text-emerald-600";
+                } else {
+                    isWifiValid = false;
+                    currentWifiDetail = `WiFi Tidak Sesuai (${cleanSSID})`;
+                    infoWifi.textContent = `Bukan WiFi Kantor (${cleanSSID})`;
+                    infoWifi.className = "font-bold text-amber-600";
+                }
+            } else {
+                // Validasi mode Web App (IP Publik)
+                rowBssid.classList.add('hidden');
+                if (ipCocok) {
+                    isWifiValid = true;
+                    currentWifiDetail = `WiFi Kantor Valid (IP: ${currentIP})`;
+                    infoWifi.textContent = "Terhubung WiFi Kantor (IP Valid)";
+                    infoWifi.className = "font-bold text-emerald-600";
+                } else {
+                    isWifiValid = false;
+                    currentWifiDetail = currentIP ? `IP Luar (${currentIP})` : "IP Tidak Terdeteksi";
+                    infoWifi.textContent = "Bukan Jaringan WiFi Kantor";
+                    infoWifi.className = "font-bold text-amber-600";
+                }
+            }
+            perbaruiBadgeStatus();
+        }
+
+        function perbaruiBadgeStatus() {
+            const badge = document.getElementById('badge-gps');
+            const gpsValid = currentJarak <= Number(appConfig.radius);
+
+            if (gpsValid && isWifiValid) {
+                badge.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-400 text-slate-900";
+                badge.innerHTML = `<i data-lucide="check-circle" class="w-3 h-3"></i> GPS & WiFi Valid`;
+            } else if (isWifiValid) {
+                badge.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-300 text-slate-900";
+                badge.innerHTML = `<i data-lucide="wifi" class="w-3 h-3"></i> WiFi Kantor Valid`;
+            } else if (gpsValid) {
+                badge.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-sky-300 text-slate-900";
+                badge.innerHTML = `<i data-lucide="map-pin" class="w-3 h-3"></i> GPS Dalam Radius`;
+            } else {
+                badge.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-400 text-slate-900";
+                badge.innerHTML = `<i data-lucide="alert-circle" class="w-3 h-3"></i> Di Luar Area Kantor`;
+            }
+            lucide.createIcons();
+        }
+
+        function cekLokasiGPS() {
+            const infoJarak = document.getElementById('info-jarak');
+
+            if (!navigator.geolocation) {
+                infoJarak.textContent = "Browser tidak mendukung GPS";
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    currentLat = pos.coords.latitude;
+                    currentLng = pos.coords.longitude;
+                    currentJarak = hitungJarak(currentLat, currentLng, Number(appConfig.lat), Number(appConfig.lng));
+                    infoJarak.textContent = `${currentJarak} meter dari kantor`;
+                    perbaruiBadgeStatus();
+                },
+                () => {
+                    currentJarak = 99999;
+                    infoJarak.textContent = "Izin GPS ditolak / tidak aktif";
+                    perbaruiBadgeStatus();
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        // Kirim Data ke LocalStorage + Google Sheets
+        async function simpanLog(record) {
+            dbPresensi.unshift(record);
+            localStorage.setItem('bbl_presensi', JSON.stringify(dbPresensi));
+
+            if (GAS_URL) {
+                try {
+                    await fetch(GAS_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'addPresensi', ...record })
+                    });
+                } catch (err) {
+                    console.error("Error sync Sheets:", err);
+                }
+            }
+            if (currentUser && currentUser.id !== 'admin') muatRiwayatPegawai();
+        }
+
+        // Presensi Masuk / Pulang
+        async function kirimPresensi(jenis, viaQR = false) {
+            const gpsValid = currentJarak <= Number(appConfig.radius);
+            const mode = appConfig.validasiMode || "OR";
+
+            if (!viaQR) {
+                if (mode === "AND" && (!gpsValid || !isWifiValid)) {
+                    showToast('Presensi ditolak! Wajib berada dalam radius GPS DAN terhubung ke WiFi Kantor.', 'error');
+                    return;
+                }
+                if (mode === "OR" && (!gpsValid && !isWifiValid)) {
+                    showToast('Presensi ditolak! Anda harus berada di radius GPS kantor atau terhubung WiFi Kantor (IP valid).', 'error');
+                    return;
+                }
+            }
+
+            const waktu = new Date().toLocaleString('id-ID');
+            let statusLokasi = "";
+            if (viaQR) {
+                statusLokasi = `Valid (QR Code) | ${currentWifiDetail}`;
+            } else if (gpsValid && isWifiValid) {
+                statusLokasi = `Valid (GPS ${currentJarak}m & WiFi Kantor)`;
+            } else if (isWifiValid) {
+                statusLokasi = `Valid (${currentWifiDetail})`;
+            } else if (gpsValid) {
+                statusLokasi = `Valid (GPS ${currentJarak}m)`;
+            } else {
+                statusLokasi = `Di Luar Area (${currentJarak}m | ${currentWifiDetail})`;
+            }
+
+            const record = {
+                waktu,
+                id: currentUser.id,
+                nama: currentUser.nama,
+                jenis: `PRESENSI ${jenis}`,
+                status: statusLokasi,
+                koordinat: currentLat ? `${currentLat.toFixed(5)},${currentLng.toFixed(5)} | IP:${currentIP || '-'}` : `GPS-Off | IP:${currentIP || '-'}`
+            };
+
+            await simpanLog(record);
+            showToast(`Presensi ${jenis} berhasil dicatat!`, 'success');
+        }
+
+        // Scanner QR Code
+        function bukaScannerQR() {
+            document.getElementById('box-scanner').classList.remove('hidden');
+            html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 220 });
+            html5QrcodeScanner.render((decodedText) => {
+                tutupScannerQR();
+                if (decodedText === appConfig.qrCode) {
+                    kirimPresensi('MASUK (QR)', true);
+                } else {
+                    showToast('QR Code tidak valid untuk Balai Bahasa Lampung!', 'error');
+                }
+            }, () => {});
+        }
+        function tutupScannerQR() {
+            document.getElementById('box-scanner').classList.add('hidden');
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.clear().catch(() => {});
+                html5QrcodeScanner = null;
+            }
+        }
+
+        // Form Izin / Cuti
+        function bukaFormIzin() { document.getElementById('box-izin').classList.remove('hidden'); }
+        function tutupFormIzin() { document.getElementById('box-izin').classList.add('hidden'); }
+        async function kirimIzin(e) {
+            e.preventDefault();
+            const jenis = document.getElementById('izin-jenis').value;
+            const tgl = document.getElementById('izin-tanggal').value;
+            const ket = document.getElementById('izin-keterangan').value;
+
+            await simpanLog({
+                waktu: new Date().toLocaleString('id-ID'),
+                id: currentUser.id,
+                nama: currentUser.nama,
+                jenis: jenis.toUpperCase(),
+                status: `Tgl: ${tgl}`,
+                koordinat: ket
+            });
+            tutupFormIzin();
+            e.target.reset();
+            showToast('Pengajuan izin/cuti berhasil dikirim!', 'success');
+        }
+
+        // Tombol Panik / Darurat
+        async function aktifkanTombolPanik() {
+            const koordinat = currentLat ? `https://maps.google.com/?q=${currentLat},${currentLng}` : "Lokasi tidak aktif";
+            await simpanLog({
+                waktu: new Date().toLocaleString('id-ID'),
+                id: currentUser.id,
+                nama: currentUser.nama,
+                jenis: "DARURAT / PANIK",
+                status: "BUTUH BANTUAN SEGERA",
+                koordinat: koordinat
+            });
+            showToast('SINYAL PANIK TERKIRIM! Admin telah menerima koordinat Anda.', 'error');
+        }
+
+        // Muat Riwayat Pegawai
+        function muatRiwayatPegawai() {
+            const container = document.getElementById('list-riwayat-pg');
+            const milik = dbPresensi.filter(r => r.id === currentUser.id).slice(0, 10);
+            if (milik.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 text-center py-4">Belum ada riwayat presensi.</p>`;
+                return;
+            }
+            container.innerHTML = milik.map(r => `
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+                    <div>
+                        <span class="font-bold ${r.jenis.includes('PANIK') ? 'text-red-600' : 'text-[#003876]'}">${r.jenis}</span>
+                        <div class="text-[10px] text-slate-500">${r.waktu}</div>
+                    </div>
+                    <span class="text-[10px] font-semibold px-2 py-1 rounded-lg bg-white border border-slate-200">${r.status}</span>
+                </div>
+            `).join('');
+        }
+
+        // PANEL ADMIN
+        function muatFormPengaturanAdmin() {
+            document.getElementById('cfg-lat').value = appConfig.lat;
+            document.getElementById('cfg-lng').value = appConfig.lng;
+            document.getElementById('cfg-radius').value = appConfig.radius;
+            document.getElementById('cfg-ips').value = appConfig.allowedIPs;
+            document.getElementById('cfg-ssid').value = appConfig.targetSSID || "";
+            document.getElementById('cfg-bssid').value = appConfig.targetBSSID || "";
+            document.getElementById('cfg-qr').value = appConfig.qrCode;
+            document.getElementById('cfg-mode').value = appConfig.validasiMode || "OR";
+        }
+
+        async function deteksiIPAdmin() {
+            showToast('Mendeteksi IP Publik Anda saat ini...', 'info');
+            try {
+                let res = await fetch('https://api.ipify.org?format=json');
+                if (!res.ok) res = await fetch('https://api64.ipify.org?format=json');
+                const data = await res.json();
+                if (data.ip) {
+                    const input = document.getElementById('cfg-ips');
+                    const existing = input.value.split(',').map(s => s.trim()).filter(Boolean);
+                    if (!existing.includes(data.ip)) existing.push(data.ip);
+                    input.value = existing.join(', ');
+                    showToast(`IP Publik terdeteksi: ${data.ip}`, 'success');
+                }
+            } catch (err) {
+                showToast('Gagal mendeteksi IP Publik. Pastikan koneksi aktif.', 'error');
+            }
+        }
+
+        function ambilLokasiAdmin() {
+            if (!navigator.geolocation) {
+                showToast('Browser tidak mendukung GPS.', 'error');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('cfg-lat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('cfg-lng').value = pos.coords.longitude.toFixed(6);
+                    showToast('Koordinat GPS saat ini berhasil diambil!', 'success');
+                },
+                () => showToast('Gagal mengambil GPS. Izinkan akses lokasi di browser.', 'error'),
+                { enableHighAccuracy: true }
+            );
+        }
+
+        async function simpanPengaturanAdmin(e) {
+            e.preventDefault();
+            appConfig = {
+                lat: parseFloat(document.getElementById('cfg-lat').value),
+                lng: parseFloat(document.getElementById('cfg-lng').value),
+                radius: parseInt(document.getElementById('cfg-radius').value, 10) || 150,
+                allowedIPs: document.getElementById('cfg-ips').value.trim(),
+                targetSSID: document.getElementById('cfg-ssid').value.trim(),
+                targetBSSID: document.getElementById('cfg-bssid').value.trim(),
+                qrCode: document.getElementById('cfg-qr').value.trim(),
+                validasiMode: document.getElementById('cfg-mode').value
+            };
+
+            localStorage.setItem('bbl_config', JSON.stringify(appConfig));
+
+            if (GAS_URL) {
+                try {
+                    await fetch(GAS_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'saveConfig', config: appConfig })
+                    });
+                } catch (err) {}
+            }
+
+            showToast('Pengaturan GPS, IP Publik & WiFi Kantor berhasil disimpan!', 'success');
+        }
+
+        async function tambahPegawai(e) {
+            e.preventDefault();
+            const newPeg = {
+                id: document.getElementById('new-id').value.trim(),
+                nama: document.getElementById('new-nama').value.trim(),
+                jabatan: document.getElementById('new-jabatan').value.trim(),
+                pass: document.getElementById('new-pass').value.trim(),
+                foto: document.getElementById('new-foto').value.trim() || `https://placehold.co/150x150/003876/ffffff?text=${document.getElementById('new-id').value.trim()}`
+            };
+
+            dbPegawai.push(newPeg);
+            localStorage.setItem('bbl_pegawai', JSON.stringify(dbPegawai));
+
+            if (GAS_URL) {
+                try {
+                    await fetch(GAS_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'addPegawai', ...newPeg })
+                    });
+                } catch (err) {}
+            }
+
+            e.target.reset();
+            muatDataAdmin();
+            showToast('Pegawai baru berhasil ditambahkan!', 'success');
+        }
+
+        function muatDataAdmin() {
+            muatFormPengaturanAdmin();
+            document.getElementById('stat-pegawai').textContent = dbPegawai.length;
+            document.getElementById('stat-hadir').textContent = dbPresensi.filter(r => r.jenis.includes('PRESENSI')).length;
+            document.getElementById('stat-izin').textContent = dbPresensi.filter(r => r.jenis.includes('IZIN') || r.jenis.includes('CUTI') || r.jenis.includes('DINAS')).length;
+            document.getElementById('stat-panik').textContent = dbPresensi.filter(r => r.jenis.includes('PANIK')).length;
+
+            const tbodyMonitor = document.getElementById('tabel-monitor');
+            if (dbPresensi.length === 0) {
+                tbodyMonitor.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-slate-400">Belum ada data terekam.</td></tr>`;
+            } else {
+                tbodyMonitor.innerHTML = dbPresensi.slice(0, 30).map(r => `
+                    <tr class="${r.jenis.includes('PANIK') ? 'bg-red-50' : ''}">
+                        <td class="p-2.5 whitespace-nowrap">${r.waktu}</td>
+                        <td class="p-2.5 font-semibold">${r.id} - ${r.nama}</td>
+                        <td class="p-2.5">
+                            <span class="px-2 py-0.5 rounded-md font-bold text-[10px] ${r.jenis.includes('PANIK') ? 'bg-red-600 text-white' : 'bg-blue-100 text-[#003876]'}">${r.jenis}</span>
+                        </td>
+                        <td class="p-2.5">${r.status} <span class="text-slate-400">(${r.koordinat})</span></td>
+                    </tr>
+                `).join('');
+            }
+
+            const tbodyPegawai = document.getElementById('tabel-pegawai');
+            tbodyPegawai.innerHTML = dbPegawai.map(p => `
+                <tr>
+                    <td class="p-2.5 font-bold">${p.id}</td>
+                    <td class="p-2.5">${p.nama}</td>
+                    <td class="p-2.5">${p.jabatan}</td>
+                    <td class="p-2.5 font-mono text-slate-500">${p.pass}</td>
+                </tr>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
